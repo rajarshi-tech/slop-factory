@@ -20,9 +20,31 @@ import {
 import type { Job, LLMConfig, SearchParams } from './services/api';
 
 function App() {
-  const [activeTab, setActiveTab] = useState<TabType>(() => (
-    new URLSearchParams(window.location.search).has('youtube') ? 'settings' : 'ingestion'
-  ));
+  const [activeTab, setActiveTab] = useState<TabType>(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('reddit')) return 'reddit';
+    return params.has('youtube') ? 'settings' : 'ingestion';
+  });
+
+  const handleTabSelect = useCallback((tab: TabType) => {
+    setActiveTab(tab);
+    const url = new URL(window.location.href);
+    if (tab === 'reddit') url.searchParams.set('reddit', '');
+    else url.searchParams.delete('reddit');
+    if (tab !== 'settings') url.searchParams.delete('youtube');
+    window.history.pushState({}, '', url);
+  }, []);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const params = new URLSearchParams(window.location.search);
+      if (params.has('reddit')) setActiveTab('reddit');
+      else if (params.has('youtube')) setActiveTab('settings');
+      else setActiveTab('ingestion');
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   // Configuration state
   const [llmConfig, setLlmConfig] = useState<LLMConfig>({ provider: null, model: null });
@@ -177,11 +199,16 @@ function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 font-sans selection:bg-indigo-500 selection:text-white pb-16">
+    <div className="relative min-h-screen overflow-hidden bg-[#10111a] font-sans text-slate-100 selection:bg-[#ff8067] selection:text-[#241416]">
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
+        <div className="absolute -left-48 -top-56 h-[34rem] w-[34rem] rounded-full bg-[#a879ff]/[0.08] blur-[120px]" />
+        <div className="absolute -right-52 top-[28rem] h-[34rem] w-[34rem] rounded-full bg-[#ff8067]/[0.07] blur-[130px]" />
+        <div className="absolute bottom-[-18rem] left-1/3 h-[30rem] w-[30rem] rounded-full bg-[#62d8bd]/[0.05] blur-[130px]" />
+      </div>
       {/* Navigation Bar */}
       <Navbar
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={handleTabSelect}
         isBackendHealthy={isBackendHealthy}
         isWsConnected={isWsConnected}
         activeJobCount={jobs.filter((j) => j.video_state !== 'archived' && j.processing_state !== 'processed' && ['queued', 'downloading', 'transcribing'].includes(j.job_status)).length}
@@ -190,7 +217,7 @@ function App() {
       />
 
       {/* Main Content Area */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
+      <main className="relative mx-auto w-full max-w-[1440px] px-4 pb-16 pt-8 sm:px-6 lg:px-10 lg:pt-10">
         {/* TAB 1: INGESTION */}
         {activeTab === 'ingestion' && (
           <div className="space-y-8 animate-fadeIn">

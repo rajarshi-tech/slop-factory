@@ -110,7 +110,9 @@ def _subtitle_groups(words: list[dict]) -> list[list[dict]]:
         if group_start is None:
             group_start = start
         current.append({"text": text, "start": start, "end": end})
-        if len(current) >= 6 or end - group_start >= 3.0:
+        sentence_ended = bool(re.search(r"[.!?][\"'”’)\]]*$", text))
+        chunk_limit_reached = len(current) >= 15 or end - group_start >= 6.0
+        if sentence_ended or chunk_limit_reached:
             groups.append(current)
             current = []
             group_start = None

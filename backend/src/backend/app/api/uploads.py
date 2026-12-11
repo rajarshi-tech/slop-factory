@@ -177,12 +177,15 @@ def _build_schedule(request: UploadScheduleRequest) -> List[dict]:
                 "description": item.description,
             }
     clips = _collect_clips(request.video_ids, overrides_map, channel.get("default_description", ""))
-    slot_interval = timedelta(days=1) / request.videos_per_day
+    midnight = start.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    remaining_day = midnight - start
+    slot_interval = remaining_day / request.videos_per_day
     schedule = []
     for index, clip in enumerate(clips):
-        # Slot 1 begins at the configured local start. Consecutive slots are
-        # evenly distributed over 24 hours; every nth clip starts the next day.
-        local_publish_at = start + (slot_interval * index)
+        day_index, slot_index = divmod(index, request.videos_per_day)
+        # Repeat the same evenly spaced slots after the configured start time
+        # each day, keeping all daily slots within that local calendar day.
+        local_publish_at = start + timedelta(days=day_index) + (slot_interval * slot_index)
         schedule.append({
             **clip,
             "channel_id": channel["channel_id"],
@@ -190,8 +193,8 @@ def _build_schedule(request: UploadScheduleRequest) -> List[dict]:
             "scheduled_publish_at": local_publish_at.astimezone(timezone.utc).isoformat(),
             "display_publish_at": local_publish_at.isoformat(),
             "timezone": zone.key,
-            "slot_number": (index % request.videos_per_day) + 1,
-            "day_number": (index // request.videos_per_day) + 1,
+            "slot_number": slot_index + 1,
+            "day_number": day_index + 1,
         })
     return schedule
 
