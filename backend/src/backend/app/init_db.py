@@ -93,6 +93,8 @@ def create_tables():
     upload_columns = {row[1] for row in db.execute("PRAGMA table_info(upload_jobs)").fetchall()}
     if "description" not in upload_columns:
         db.execute("ALTER TABLE upload_jobs ADD COLUMN description TEXT DEFAULT ''")
+    if "progress" not in upload_columns:
+        db.execute("ALTER TABLE upload_jobs ADD COLUMN progress INTEGER NOT NULL DEFAULT 0")
 
     db.execute("""
     CREATE TABLE IF NOT EXISTS youtube_channels (
@@ -169,7 +171,9 @@ def create_upload_jobs(upload_jobs: List[dict]) -> List[dict]:
 
 def update_upload_job(upload_job_id: int, **kwargs):
     """Update an upload job without allowing arbitrary SQL field values."""
-    allowed_fields = {"upload_status", "youtube_video_id", "error_message", "title", "description"}
+    allowed_fields = {
+        "upload_status", "youtube_video_id", "error_message", "title", "description", "progress",
+    }
     changes = {key: value for key, value in kwargs.items() if key in allowed_fields}
     if not changes:
         return None

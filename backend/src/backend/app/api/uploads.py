@@ -1,6 +1,7 @@
 """Scheduled YouTube uploads for generated videos, clips, and connected OAuth channels."""
 
 import json
+import logging
 from datetime import datetime, time, timedelta, timezone
 from typing import List, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -25,6 +26,7 @@ from app.pipeline.reddit.database import get_job as get_reddit_job
 from app.utils.storage import reddit_item_dir, youtube_video_dir
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 class ClipScheduleOverride(BaseModel):
@@ -238,17 +240,32 @@ def _check_and_archive_source_video(source_video_id: str) -> bool:
 
 def _upload_job(upload_job: dict) -> None:
     try:
-        update_upload_job(upload_job["id"], upload_status="uploading", error_message=None)
+        update_upload_job(
+            upload_job["id"],
+            upload_status="uploading",
+            progress=0,
+            error_message=None,
+        )
         youtube_video_id = upload_scheduled_video(
             upload_job["channel_id"],
             upload_job["clip_path"],
             upload_job["title"],
             upload_job["scheduled_publish_at"],
             description=upload_job.get("description", ""),
+            progress_callback=lambda progress: update_upload_job(
+                upload_job["id"],
+                progress=progress,
+            ),
         )
-        update_upload_job(upload_job["id"], upload_status="uploaded", youtube_video_id=youtube_video_id)
+        update_upload_job(
+            upload_job["id"],
+            upload_status="uploaded",
+            progress=100,
+            youtube_video_id=youtube_video_id,
+        )
         _check_and_archive_source_video(upload_job["source_video_id"])
     except Exception as exc:
+        logger.exception("YouTube upload job %s failed", upload_job["id"])
         update_upload_job(upload_job["id"], upload_status="failed", error_message=str(exc))
 
 

@@ -9,6 +9,7 @@ import {
   getUploadChannels,
   getRedditBackgroundVideo,
   getRedditJobs,
+  getUploadJobs,
   processRedditItems,
   previewUploadSchedule,
   unarchiveRedditItems,
@@ -20,6 +21,7 @@ import type {
   RedditJob,
   RedditSubtitleConfig,
   UploadChannel,
+  UploadJob,
   UploadScheduleItem,
   UploadScheduleRequest,
 } from '../services/api';
@@ -150,6 +152,7 @@ export function RedditSection() {
   const [subtitleSaveMessage, setSubtitleSaveMessage] = useState('');
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploadChannels, setUploadChannels] = useState<UploadChannel[]>([]);
+  const [uploadJobs, setUploadJobs] = useState<UploadJob[]>([]);
   const [uploadChannelId, setUploadChannelId] = useState('');
   const [videosPerDay, setVideosPerDay] = useState(3);
   const [publishDate, setPublishDate] = useState(tomorrowDate);
@@ -241,6 +244,39 @@ export function RedditSection() {
 
   const activeJobs = useMemo(() => jobs.filter((job) => job.video_state !== 'archived'), [jobs]);
   const archivedJobs = useMemo(() => jobs.filter((job) => job.video_state === 'archived'), [jobs]);
+  const uploadJobsBySourceId = useMemo(() => {
+    const latestBySource: Record<string, UploadJob> = {};
+    for (const uploadJob of uploadJobs) {
+      if (!latestBySource[uploadJob.source_video_id]) {
+        latestBySource[uploadJob.source_video_id] = uploadJob;
+      }
+    }
+    return latestBySource;
+  }, [uploadJobs]);
+  const activeUploadCount = uploadJobs.filter(
+    (uploadJob) => uploadJob.upload_status === 'queued' || uploadJob.upload_status === 'uploading',
+  ).length;
+  const refreshUploadJobs = useCallback(async () => {
+    try {
+      const result = await getUploadJobs();
+      setUploadJobs(result.upload_jobs);
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    }
+  }, []);
+
+  useEffect(() => {
+    const initialLoad = window.setTimeout(() => void refreshUploadJobs(), 0);
+    const interval = window.setInterval(
+      () => void refreshUploadJobs(),
+      activeUploadCount > 0 ? 2000 : 10000,
+    );
+    return () => {
+      window.clearTimeout(initialLoad);
+      window.clearInterval(interval);
+    };
+  }, [activeUploadCount, refreshUploadJobs]);
+
   const processingCount = activeJobs.filter((job) => PROCESSING_STATES.includes(job.job_status)).length;
   const completedCount = activeJobs.filter((job) => job.job_status === 'completed').length;
   const queuedJobs = useMemo(() => activeJobs.filter((job) => job.job_status !== 'completed'), [activeJobs]);
@@ -425,6 +461,7 @@ export function RedditSection() {
       }));
       const response = await createScheduledUploads(uploadRequest(overrides));
       setNotice(response.message || `Scheduled ${response.upload_count} Reddit video uploads.`);
+      await refreshUploadJobs();
       setSelectedIds((previous) => new Set([...previous].filter((id) => !selectedCompletedIds.includes(id))));
       setUploadOpen(false);
       setSchedulePreview([]);
@@ -1050,6 +1087,7 @@ export function RedditSection() {
             ) : visibleJobs.map((job) => {
               const isProcessing = PROCESSING_STATES.includes(job.job_status);
               const canSelect = redditView !== 'archived' && !isProcessing;
+              const uploadJob = uploadJobsBySourceId[job.id];
               return (
                 <article key={job.id} className="group flex gap-3 py-4">
                   <div className="flex shrink-0 items-start pt-1">
@@ -1078,6 +1116,68 @@ export function RedditSection() {
                     {job.error_message && <p className="mt-2 line-clamp-2 text-xs text-rose-300">{job.error_message}</p>}
                     {job.job_status === 'completed' && (
                       <a href={`${API_BASE_URL}/storage/reddit/content/${job.id}/${job.id}.mp4`} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-300 hover:text-emerald-200"><Icon name="video" className="h-3.5 w-3.5" /> Preview generated video ↗</a>
+                    )}
+                    {uploadJob && (
+                      <div className={`mt-3 rounded-xl border p-3 ${
+                        uploadJob.upload_status === 'failed'
+                          ? 'border-rose-400/20 bg-rose-400/[0.06]'
+                          : uploadJob.upload_status === 'uploaded'
+                            ? 'border-emerald-400/20 bg-emerald-400/[0.06]'
+                            : 'border-sky-400/20 bg-sky-400/[0.06]'
+                      }`}>
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
+                          <span className={
+                            uploadJob.upload_status === 'failed'
+                              ? 'text-rose-200'
+                              : uploadJob.upload_status === 'uploaded'
+                                ? 'text-emerald-200'
+                                : 'text-sky-200'
+                          }>
+                            {uploadJob.upload_status === 'uploading'
+                              ? 'Uploading to YouTube'
+                              : uploadJob.upload_status === 'queued'
+                                ? 'Upload queued'
+                                : uploadJob.upload_status === 'uploaded'
+                                  ? 'Uploaded to YouTube'
+                                  : 'Upload failed'}
+                          </span>
+                          {(uploadJob.upload_status === 'uploading' || uploadJob.upload_status === 'uploaded') && (
+                            <span className="font-mono">{uploadJob.progress}%</span>
+                          )}
+                        </div>
+                        {(uploadJob.upload_status === 'uploading' || uploadJob.upload_status === 'uploaded') && (
+                          <div
+                            className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-800"
+                            role="progressbar"
+                            aria-label={`YouTube upload progress for ${job.title}`}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-valuenow={uploadJob.progress}
+                          >
+                            <div
+                              className={`h-full transition-all duration-300 ${
+                                uploadJob.upload_status === 'uploaded'
+                                  ? 'bg-emerald-400'
+                                  : 'bg-gradient-to-r from-sky-400 to-blue-500'
+                              }`}
+                              style={{ width: `${Math.min(100, Math.max(0, uploadJob.progress))}%` }}
+                            />
+                          </div>
+                        )}
+                        {uploadJob.upload_status === 'failed' && (
+                          <p className="mt-1 text-[10px] text-rose-200/80">{uploadJob.error_message || 'YouTube upload failed.'}</p>
+                        )}
+                        {uploadJob.youtube_video_id && (
+                          <a
+                            href={`https://youtube.com/watch?v=${uploadJob.youtube_video_id}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="mt-2 inline-block text-[10px] text-emerald-200 underline"
+                          >
+                            Open on YouTube
+                          </a>
+                        )}
+                      </div>
                     )}
                   </div>
                   <div className="flex shrink-0 items-start gap-1 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100">

@@ -296,6 +296,7 @@ export interface UploadJob {
   scheduled_publish_at: string;
   timezone: string;
   upload_status: 'queued' | 'uploading' | 'uploaded' | 'failed';
+  progress: number;
   youtube_video_id?: string;
   error_message?: string;
   created_at: string;
