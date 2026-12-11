@@ -295,7 +295,7 @@ export function RedditSection() {
     );
   }, [archivedJobs, processedJobs, queuedJobs, redditView, search]);
   const selectableJobs = visibleJobs.filter((job) => (
-    redditView !== 'archived' && !PROCESSING_STATES.includes(job.job_status)
+    !PROCESSING_STATES.includes(job.job_status)
   ));
   const selectedCompletedJobs = visibleJobs.filter(
     (job) => job.job_status === 'completed' && selectedIds.has(job.id),
@@ -494,6 +494,7 @@ export function RedditSection() {
     try {
       const response = await unarchiveRedditItems(ids);
       setNotice(`${response.unarchived_count ?? ids.length} item${ids.length === 1 ? '' : 's'} restored to the queue.`);
+      setSelectedIds((previous) => new Set([...previous].filter((id) => !ids.includes(id))));
       await refreshJobs();
     } catch (requestError) {
       setError(errorMessage(requestError));
@@ -895,16 +896,16 @@ export function RedditSection() {
             </div>
           </div>
 
-          {(redditView === 'queue' || redditView === 'processed') && selectedIds.size > 0 && (
+          {(redditView === 'queue' || redditView === 'processed' || redditView === 'archived') && selectedIds.size > 0 && (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-400/20 bg-orange-400/[0.06] p-3">
               <span className="text-xs font-semibold text-orange-100">{selectedIds.size} selected</span>
               <div className="flex flex-wrap gap-2">
-                {processableIds.length > 0 && (
+                {redditView !== 'archived' && processableIds.length > 0 && (
                   <button type="button" onClick={() => void handleProcess(processableIds)} disabled={processing || !background?.configured} className="inline-flex items-center gap-1.5 rounded-lg bg-[#ff8067] px-3 py-2 text-xs font-bold text-[#2a1614] transition hover:brightness-110 disabled:opacity-50">
                     <Icon name="play" className="h-3.5 w-3.5" /> {processing ? 'Rendering…' : 'Process selected'}
                   </button>
                 )}
-                {selectedCompletedJobs.length > 0 && (
+                {redditView !== 'archived' && selectedCompletedJobs.length > 0 && (
                   <button
                     type="button"
                     onClick={() => void handleOpenUpload()}
@@ -915,8 +916,12 @@ export function RedditSection() {
                     {uploadOpen ? 'Close upload schedule' : `Schedule ${selectedCompletedJobs.length} video${selectedCompletedJobs.length === 1 ? '' : 's'}`}
                   </button>
                 )}
-                <button type="button" onClick={() => void handleArchive([...selectedIds])} disabled={busyAction !== null} className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-white/5 disabled:opacity-50">Archive</button>
-                <button type="button" onClick={() => void handleDelete([...selectedIds])} disabled={busyAction !== null} className="rounded-lg border border-rose-400/20 px-3 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-400/10 disabled:opacity-50">Delete</button>
+                {redditView === 'archived' ? (
+                  <button type="button" onClick={() => void handleUnarchive([...selectedIds])} disabled={busyAction !== null} className="rounded-lg border border-emerald-400/20 px-3 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-400/10 disabled:opacity-50">Restore selected</button>
+                ) : (
+                  <button type="button" onClick={() => void handleArchive([...selectedIds])} disabled={busyAction !== null} className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-white/5 disabled:opacity-50">Archive</button>
+                )}
+                <button type="button" onClick={() => void handleDelete([...selectedIds])} disabled={busyAction !== null} className="rounded-lg border border-rose-400/20 px-3 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-400/10 disabled:opacity-50">Delete selected</button>
                 <button type="button" onClick={() => setSelectedIds(new Set())} className="px-2 py-2 text-xs text-slate-500 hover:text-white">Clear</button>
               </div>
             </div>
@@ -1072,7 +1077,11 @@ export function RedditSection() {
                   else selectableJobs.forEach((job) => next.add(job.id));
                   return next;
                 })} className="h-3.5 w-3.5 accent-orange-400" />
-                {redditView === 'processed' ? 'Select all processed videos' : 'Select all available stories'}
+                {redditView === 'processed'
+                  ? 'Select all processed videos'
+                  : redditView === 'archived'
+                    ? 'Select all archived stories'
+                    : 'Select all available stories'}
               </label>
             )}
 
@@ -1090,7 +1099,7 @@ export function RedditSection() {
               </div>
             ) : visibleJobs.map((job) => {
               const isProcessing = PROCESSING_STATES.includes(job.job_status);
-              const canSelect = redditView !== 'archived' && !isProcessing;
+              const canSelect = !isProcessing;
               const uploadJob = uploadJobsBySourceId[job.id];
               return (
                 <article key={job.id} className="group flex gap-3 py-4">
