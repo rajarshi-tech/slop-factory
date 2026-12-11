@@ -67,8 +67,9 @@ export const ProcessedSection: React.FC<ProcessedSectionProps> = ({
   >({});
 
   // Filter processed and non-archived jobs
-  const processedJobs = jobs.filter(
-    (job) => job.processing_state === 'processed' && job.video_state !== 'archived'
+  const processedJobs = useMemo(
+    () => jobs.filter((job) => job.processing_state === 'processed' && job.video_state !== 'archived'),
+    [jobs],
   );
 
   const filteredJobs = processedJobs.filter((job) => {
@@ -135,9 +136,14 @@ export const ProcessedSection: React.FC<ProcessedSectionProps> = ({
 
   // Periodic poll for upload jobs
   useEffect(() => {
-    fetchUploadJobs();
+    const initialFetch = window.setTimeout(() => {
+      void fetchUploadJobs();
+    }, 0);
     const interval = setInterval(fetchUploadJobs, activeUploadingCount > 0 ? 3000 : 8000);
-    return () => clearInterval(interval);
+    return () => {
+      window.clearTimeout(initialFetch);
+      clearInterval(interval);
+    };
   }, [fetchUploadJobs, activeUploadingCount]);
 
   const fetchClipsForJob = useCallback(async (videoId: string) => {
@@ -164,7 +170,13 @@ export const ProcessedSection: React.FC<ProcessedSectionProps> = ({
 
   useEffect(() => {
     const availableIds = new Set(processedJobs.map((job) => job.video_id));
-    setSelectedVideoIds((previous) => previous.filter((id) => availableIds.has(id)));
+    const cleanup = window.setTimeout(() => {
+      setSelectedVideoIds((previous) => {
+        const remaining = previous.filter((id) => availableIds.has(id));
+        return remaining.length === previous.length ? previous : remaining;
+      });
+    }, 0);
+    return () => window.clearTimeout(cleanup);
   }, [processedJobs]);
 
   useEffect(() => {
@@ -180,11 +192,6 @@ export const ProcessedSection: React.FC<ProcessedSectionProps> = ({
         setUploadChannels([]);
       });
   }, [selectedVideoIds.length]);
-
-  useEffect(() => {
-    setSchedulePreview([]);
-    setUploadMessage('');
-  }, [channelId]);
 
   const toggleSelectedVideo = (videoId: string) => {
     setSelectedVideoIds((previous) =>
@@ -565,6 +572,7 @@ export const ProcessedSection: React.FC<ProcessedSectionProps> = ({
                 onChange={(event) => {
                   setChannelId(event.target.value);
                   setSchedulePreview([]);
+                  setUploadMessage('');
                 }}
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >

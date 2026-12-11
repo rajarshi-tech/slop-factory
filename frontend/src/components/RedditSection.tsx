@@ -538,10 +538,10 @@ export function RedditSection() {
 
   return (
     <div className="reddit-studio space-y-7 animate-fadeIn">
-      <section className="relative overflow-hidden rounded-[2rem] border border-white/[0.08] bg-gradient-to-br from-[#242033] via-[#1d1b2b] to-[#28202a] p-6 shadow-[0_24px_70px_rgba(0,0,0,0.22)] sm:p-9">
-        <div className="pointer-events-none absolute -right-20 -top-32 h-96 w-96 rounded-full bg-[#ff8067]/[0.16] blur-3xl" />
+      <section className="relative overflow-hidden rounded-4xl border border-white/8 bg-linear-to-br from-[#242033] via-[#1d1b2b] to-[#28202a] p-6 shadow-[0_24px_70px_rgba(0,0,0,0.22)] sm:p-9">
+        <div className="pointer-events-none absolute -right-20 -top-32 h-96 w-96 rounded-full bg-[#ff8067]/16 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-48 left-1/3 h-80 w-80 rounded-full bg-[#b58aff]/[0.14] blur-3xl" />
-        <div className="pointer-events-none absolute -left-16 top-1/2 h-52 w-52 rounded-full bg-[#f7ce67]/[0.08] blur-3xl" />
+        <div className="pointer-events-none absolute -left-16 top-1/2 h-52 w-52 rounded-full bg-[#f7ce67]/8 blur-3xl" />
         <div className="relative grid gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
           <div>
             <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#ffb18e]/20 bg-[#ffb18e]/10 px-3 py-1.5 text-xs font-bold tracking-[0.12em] text-[#ffd0aa]">
@@ -550,15 +550,15 @@ export function RedditSection() {
             </div>
             <h1 className="max-w-2xl text-3xl font-semibold tracking-tight text-white sm:text-4xl 2xl:text-5xl">
               Make a story
-              <span className="block bg-gradient-to-r from-[#ffd16b] via-[#ff8c7c] to-[#c3a2ff] bg-clip-text text-transparent">impossible to scroll past.</span>
+              <span className="block bg-linear-to-r from-[#ffd16b] via-[#ff8c7c] to-[#c3a2ff] bg-clip-text text-transparent">impossible to scroll past.</span>
             </h1>
             <p className="mt-4 max-w-xl text-sm leading-6 text-slate-400 sm:text-base">
               Collect, shape, and render Reddit stories in their own space. Your story queue, finished videos, and archive stay separate from YouTube.
             </p>
             <div className="mt-7 flex flex-wrap gap-2 text-xs font-semibold">
-              <span className="rounded-full border border-[#ffcf57]/20 bg-[#ffcf57]/[0.08] px-3 py-2 text-[#ffdb88]">01 · Add a story</span>
-              <span className="rounded-full border border-[#b58aff]/20 bg-[#b58aff]/[0.08] px-3 py-2 text-[#d3bdff]">02 · Build your queue</span>
-              <span className="rounded-full border border-[#62d8bd]/20 bg-[#62d8bd]/[0.08] px-3 py-2 text-[#9bf0d9]">03 · Render when ready</span>
+              <span className="rounded-full border border-[#ffcf57]/20 bg-[#ffcf57]/8 px-3 py-2 text-[#ffdb88]">01 · Add a story</span>
+              <span className="rounded-full border border-[#b58aff]/20 bg-[#b58aff]/8 px-3 py-2 text-[#d3bdff]">02 · Build your queue</span>
+              <span className="rounded-full border border-[#62d8bd]/20 bg-[#62d8bd]/8 px-3 py-2 text-[#9bf0d9]">03 · Render when ready</span>
             </div>
           </div>
 
@@ -760,12 +760,12 @@ export function RedditSection() {
             }}
             aria-current={redditView === view.id ? 'page' : undefined}
             className={`flex min-h-11 items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
-              redditView === view.id ? `${view.color} shadow-lg` : 'text-slate-400 hover:bg-white/[0.06] hover:text-white'
+              redditView === view.id ? `${view.color} shadow-lg` : 'text-slate-400 hover:bg-white/6 hover:text-white'
             }`}
           >
             {view.label}
             {view.count !== null && (
-              <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${redditView === view.id ? 'bg-black/10' : 'bg-white/[0.08] text-slate-300'}`}>
+              <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${redditView === view.id ? 'bg-black/10' : 'bg-white/8 text-slate-300'}`}>
                 {view.count}
               </span>
             )}
@@ -775,7 +775,7 @@ export function RedditSection() {
 
       {redditView === 'stories' && (
       <div className="grid gap-5 xl:grid-cols-[1.1fr_0.9fr]">
-        <section className="rounded-3xl border border-[#ff8067]/15 bg-gradient-to-br from-[#241f2b] to-[#1b1b25] p-5 shadow-xl shadow-black/10 sm:p-6">
+        <section className="rounded-3xl border border-[#ff8067]/15 bg-linear-to-br from-[#241f2b] to-[#1b1b25] p-5 shadow-xl shadow-black/10 sm:p-6">
           <div className="mb-5 flex items-center justify-between">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#ffae86]">Start with the good part</p>
@@ -822,7 +822,7 @@ export function RedditSection() {
                 <input id="reddit-url" type="url" value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} maxLength={2048} placeholder="https://reddit.com/…" className="w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2.5 text-sm text-white outline-none placeholder:text-slate-600 focus:border-orange-400/50" />
               </div>
             </div>
-            <button type="submit" disabled={submitting || !text.trim()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-rose-500 px-4 py-3.5 text-sm font-bold text-white shadow-lg shadow-orange-950/30 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45">
+            <button type="submit" disabled={submitting || !text.trim()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-orange-500 to-rose-500 px-4 py-3.5 text-sm font-bold text-white shadow-lg shadow-orange-950/30 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45">
               {submitting ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" /> : <Icon name="spark" className="h-4 w-4" />}
               {submitting ? 'Adding story…' : 'Add to queue'}
             </button>
@@ -830,7 +830,7 @@ export function RedditSection() {
           </form>
         </section>
 
-        <aside className="relative overflow-hidden rounded-3xl border border-[#b58aff]/15 bg-gradient-to-br from-[#211f31] to-[#1a1b27] p-5 shadow-xl shadow-black/10 sm:p-6">
+        <aside className="relative overflow-hidden rounded-3xl border border-[#b58aff]/15 bg-linear-to-br from-[#211f31] to-[#1a1b27] p-5 shadow-xl shadow-black/10 sm:p-6">
           <div className="pointer-events-none absolute -right-12 -top-14 h-40 w-40 rounded-full bg-[#b58aff]/10 blur-3xl" />
           <div className="relative">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -873,7 +873,7 @@ export function RedditSection() {
       {redditView === 'settings' && <RedditSettingsSection />}
 
       {(redditView === 'queue' || redditView === 'processed' || redditView === 'archived') && (
-        <section className="min-w-0 rounded-3xl border border-white/[0.08] bg-gradient-to-br from-[#1d1e29] to-[#191a24] p-5 shadow-xl shadow-black/10 sm:p-6">
+        <section className="min-w-0 rounded-3xl border border-white/8 bg-linear-to-br from-[#1d1e29] to-[#191a24] p-5 shadow-xl shadow-black/10 sm:p-6">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#c2aaff]">Your story pipeline</p>
@@ -890,14 +890,14 @@ export function RedditSection() {
           </div>
 
           <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-            <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-white/[0.08] bg-black/20 px-3">
+            <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-white/8 bg-black/20 px-3">
               <svg className="h-4 w-4 shrink-0 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
               <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find a story…" className="w-full bg-transparent py-3 text-xs text-white outline-none placeholder:text-slate-500" />
             </div>
           </div>
 
           {(redditView === 'queue' || redditView === 'processed' || redditView === 'archived') && selectedIds.size > 0 && (
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-400/20 bg-orange-400/[0.06] p-3">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-400/20 bg-orange-400/6 p-3">
               <span className="text-xs font-semibold text-orange-100">{selectedIds.size} selected</span>
               <div className="flex flex-wrap gap-2">
                 {redditView !== 'archived' && processableIds.length > 0 && (
@@ -928,7 +928,7 @@ export function RedditSection() {
           )}
 
           {uploadOpen && selectedCompletedJobs.length > 0 && (
-            <section className="mt-4 space-y-4 rounded-2xl border border-sky-400/20 bg-sky-400/[0.04] p-4">
+            <section className="mt-4 space-y-4 rounded-2xl border border-sky-400/20 bg-sky-400/4 p-4">
               <div>
                 <h3 className="text-sm font-bold text-white">Batch YouTube upload schedule</h3>
                 <p className="mt-1 text-xs text-slate-400">
@@ -1025,7 +1025,7 @@ export function RedditSection() {
               </div>
               {schedulePreview.length > 0 && (
                 <div className="overflow-x-auto rounded-xl border border-slate-800">
-                  <table className="w-full min-w-[760px] text-left text-xs">
+                  <table className="w-full min-w-190 text-left text-xs">
                     <thead className="bg-slate-950/80 text-[10px] uppercase tracking-wider text-slate-500">
                       <tr>
                         <th className="p-3">Video title</th>
@@ -1068,7 +1068,7 @@ export function RedditSection() {
             </section>
           )}
 
-          <div className="mt-3 divide-y divide-white/[0.06]">
+          <div className="mt-3 divide-y divide-white/6">
             {selectableJobs.length > 0 && (
               <label className="flex cursor-pointer items-center gap-3 py-3 text-[11px] font-medium text-slate-500">
                 <input type="checkbox" checked={allSelected} onChange={() => setSelectedIds((previous) => {
@@ -1123,7 +1123,7 @@ export function RedditSection() {
                     {isProcessing && (
                       <div className="mt-3">
                         <div className="mb-1 flex justify-between text-[10px] capitalize text-orange-200/70"><span>{statusLabel(job.job_status)}</span><span>{job.progress}%</span></div>
-                        <div className="h-1 overflow-hidden rounded-full bg-slate-800"><div className="h-full rounded-full bg-gradient-to-r from-orange-400 to-rose-400 transition-all duration-500" style={{ width: `${Math.min(100, Math.max(0, job.progress))}%` }} /></div>
+                        <div className="h-1 overflow-hidden rounded-full bg-slate-800"><div className="h-full rounded-full bg-linear-to-r from-orange-400 to-rose-400 transition-all duration-500" style={{ width: `${Math.min(100, Math.max(0, job.progress))}%` }} /></div>
                       </div>
                     )}
                     {job.error_message && <p className="mt-2 line-clamp-2 text-xs text-rose-300">{job.error_message}</p>}
@@ -1133,10 +1133,10 @@ export function RedditSection() {
                     {uploadJob && (
                       <div className={`mt-3 rounded-xl border p-3 ${
                         uploadJob.upload_status === 'failed'
-                          ? 'border-rose-400/20 bg-rose-400/[0.06]'
+                          ? 'border-rose-400/20 bg-rose-400/6'
                           : uploadJob.upload_status === 'uploaded'
-                            ? 'border-emerald-400/20 bg-emerald-400/[0.06]'
-                            : 'border-sky-400/20 bg-sky-400/[0.06]'
+                            ? 'border-emerald-400/20 bg-emerald-400/6'
+                            : 'border-sky-400/20 bg-sky-400/6'
                       }`}>
                         <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
                           <span className={
@@ -1171,7 +1171,7 @@ export function RedditSection() {
                               className={`h-full transition-all duration-300 ${
                                 uploadJob.upload_status === 'uploaded'
                                   ? 'bg-emerald-400'
-                                  : 'bg-gradient-to-r from-sky-400 to-blue-500'
+                                  : 'bg-linear-to-r from-sky-400 to-blue-500'
                               }`}
                               style={{ width: `${Math.min(100, Math.max(0, uploadJob.progress))}%` }}
                             />
@@ -1214,7 +1214,7 @@ export function RedditSection() {
       )}
 
       {(error || notice) && (
-        <div className={`flex items-start justify-between gap-3 rounded-2xl border px-4 py-3 text-sm ${error ? 'border-rose-400/20 bg-rose-400/[0.06] text-rose-200' : 'border-emerald-400/20 bg-emerald-400/[0.06] text-emerald-200'}`} role={error ? 'alert' : 'status'}>
+        <div className={`flex items-start justify-between gap-3 rounded-2xl border px-4 py-3 text-sm ${error ? 'border-rose-400/20 bg-rose-400/6 text-rose-200' : 'border-emerald-400/20 bg-emerald-400/6 text-emerald-200'}`} role={error ? 'alert' : 'status'}>
           <span>{error || notice}</span>
           <button type="button" onClick={() => { setError(null); setNotice(null); }} className="shrink-0 text-current opacity-60 hover:opacity-100" aria-label="Dismiss message">×</button>
         </div>

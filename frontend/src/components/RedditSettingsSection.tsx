@@ -227,7 +227,7 @@ export function RedditSettingsSection() {
         </div>
 
         {needsSample && (
-          <div className="mt-5 space-y-3 rounded-2xl border border-violet-500/20 bg-violet-500/[0.06] p-4">
+          <div className="mt-5 space-y-3 rounded-2xl border border-violet-500/20 bg-violet-500/6 p-4">
             <div>
               <h3 className="text-sm font-semibold text-violet-100">Voice-cloning sample audio</h3>
               <p className="mt-1 text-xs leading-5 text-slate-400">

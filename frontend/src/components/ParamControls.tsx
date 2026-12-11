@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { getParamOptions } from '../services/api';
 import type { ParamOptions, SearchParams } from '../services/api';
 
@@ -10,21 +10,13 @@ interface ParamControlsProps {
 
 const ParamControls = ({ onParamsChange, onParamsSave, defaultParams }: ParamControlsProps) => {
   const [options, setOptions] = useState<ParamOptions | null>(null);
-  const [params, setParams] = useState<SearchParams>(defaultParams);
+  const params = defaultParams;
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    loadOptions();
-  }, []);
-
-  useEffect(() => {
-    setParams(defaultParams);
-  }, [defaultParams]);
-
-  const loadOptions = async () => {
+  const loadOptions = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     try {
@@ -35,11 +27,17 @@ const ParamControls = ({ onParamsChange, onParamsSave, defaultParams }: ParamCon
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadOptions();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadOptions]);
 
   const handleParamChange = (key: keyof SearchParams, value: unknown) => {
-    const updatedParams = { ...params, [key]: value };
-    setParams(updatedParams);
+    const updatedParams = { ...defaultParams, [key]: value };
     onParamsChange(updatedParams);
     setSaveMessage(null);
   };
@@ -156,7 +154,7 @@ const ParamControls = ({ onParamsChange, onParamsSave, defaultParams }: ParamCon
               const val = e.target.value;
               handleParamChange('publishedAfter', val ? `${val}T00:00:00Z` : null);
             }}
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 [color-scheme:dark]"
+            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 scheme-dark"
           />
         </div>
 
@@ -170,7 +168,7 @@ const ParamControls = ({ onParamsChange, onParamsSave, defaultParams }: ParamCon
               const val = e.target.value;
               handleParamChange('publishedBefore', val ? `${val}T23:59:59Z` : null);
             }}
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 [color-scheme:dark]"
+            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 scheme-dark"
           />
         </div>
 

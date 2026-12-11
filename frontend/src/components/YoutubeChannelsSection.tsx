@@ -50,14 +50,21 @@ export const YoutubeChannelsSection = () => {
   };
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const status = params.get('youtube');
-    const statusMessage = params.get('message');
-    if (statusMessage) {
-      status === 'connected' ? setMessage(statusMessage) : setError(statusMessage);
-      window.history.replaceState({}, document.title, window.location.pathname);
-    }
-    void loadChannels();
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams(window.location.search);
+      const status = params.get('youtube');
+      const statusMessage = params.get('message');
+      if (statusMessage) {
+        if (status === 'connected') {
+          setMessage(statusMessage);
+        } else {
+          setError(statusMessage);
+        }
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+      void loadChannels();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const handleRemove = async (channel: UploadChannel) => {

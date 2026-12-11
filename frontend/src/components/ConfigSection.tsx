@@ -11,8 +11,15 @@ interface ConfigSectionProps {
 const ConfigSection = ({ onConfigUpdate, currentConfig }: ConfigSectionProps) => {
   const [availableProviders, setAvailableProviders] = useState<string[]>([]);
   const [availableModels, setAvailableModels] = useState<{ [key: string]: string[] }>({});
-  const [selectedProvider, setSelectedProvider] = useState<string | null>(currentConfig.provider);
-  const [selectedModel, setSelectedModel] = useState<string | null>(currentConfig.model);
+  const [selectionDraft, setSelectionDraft] = useState<{
+    baseConfig: LLMConfig;
+    provider: string | null;
+    model: string | null;
+  } | null>(null);
+  const selection = selectionDraft?.baseConfig === currentConfig
+    ? selectionDraft
+    : { baseConfig: currentConfig, provider: currentConfig.provider, model: currentConfig.model };
+  const { provider: selectedProvider, model: selectedModel } = selection;
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string>('');
@@ -22,26 +29,13 @@ const ConfigSection = ({ onConfigUpdate, currentConfig }: ConfigSectionProps) =>
   const [isSavingApiKeys, setIsSavingApiKeys] = useState(false);
   const [apiKeyError, setApiKeyError] = useState<string | null>(null);
 
-  useEffect(() => {
-    setSelectedProvider(currentConfig.provider);
-    setSelectedModel(currentConfig.model);
-  }, [currentConfig]);
-
-  useEffect(() => {
-    loadProvidersAndModels();
-  }, []);
-
-  useEffect(() => {
-    checkInitialKeys();
-  }, []);
-
   const checkInitialKeys = async () => {
     try {
       const keyStatus: ApiKeyStatus = await checkApiKeys();
       if (!keyStatus.youtube_key_set) {
         setShowApiKeyPopup(true);
       }
-    } catch (err) {
+    } catch {
       setShowApiKeyPopup(true);
     }
   };
@@ -82,9 +76,16 @@ const ConfigSection = ({ onConfigUpdate, currentConfig }: ConfigSectionProps) =>
     }
   };
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadProvidersAndModels();
+      void checkInitialKeys();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   const handleProviderChange = (provider: string) => {
-    setSelectedProvider(provider);
-    setSelectedModel(null);
+    setSelectionDraft({ ...selection, provider, model: null });
   };
 
   const applyConfiguration = async () => {
@@ -104,6 +105,7 @@ const ConfigSection = ({ onConfigUpdate, currentConfig }: ConfigSectionProps) =>
 
       await updateLLMConfig(config);
       onConfigUpdate(config);
+      setSelectionDraft({ baseConfig: currentConfig, provider: config.provider, model: config.model });
       setStatusMessage('LLM configuration saved successfully!');
     } catch (err: unknown) {
       setError(`Failed to save config: ${err instanceof Error ? err.message : 'Unknown error'}`);
@@ -200,7 +202,7 @@ const ConfigSection = ({ onConfigUpdate, currentConfig }: ConfigSectionProps) =>
           </label>
           <select
             value={selectedModel || ''}
-            onChange={(e) => setSelectedModel(e.target.value)}
+            onChange={(e) => setSelectionDraft({ ...selection, model: e.target.value })}
             disabled={isLoading || !selectedProvider}
             className="w-full bg-slate-950 border border-slate-800 rounded-2xl px-4 py-3 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 font-medium disabled:opacity-50"
           >
