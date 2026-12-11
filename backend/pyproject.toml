@@ -16,6 +16,7 @@ dependencies = [
     "torchvision==0.23.0+cu128",
     "yt-dlp[default]>=2026.8.19",
     "fastapi[standard]>=0.141.1",
+    "faster-whisper>=1.2.1",
     "uvicorn[standard]>=0.52.4",
     "google-genai>=2.20.0",
     "coqui-tts[languages]>=0.27.2",

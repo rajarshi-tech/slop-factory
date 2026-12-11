@@ -9,13 +9,13 @@ from collections import deque
 from datetime import datetime
 from pathlib import Path
 from time import perf_counter
-from typing import Any
+from typing import Any, Callable
 
 import torch
-import whisperx
 
 from app.pipeline.reddit.database import update_job
 from app.pipeline.reddit.tts import get_tts_settings, model_uses_sample_audio, sample_audio_path
+from app.pipeline.reddit.whisper_settings import get_whisper_settings
 from app.utils.storage import reddit_assets_dir, reddit_item_dir
 
 
@@ -23,15 +23,18 @@ logger = logging.getLogger(__name__)
 BACKGROUND_VIDEO = reddit_assets_dir() / "gameplay.mp4"
 _model_lock = threading.Lock()
 _tts_inference_lock = threading.Lock()
-_whisper_models: tuple[Any, Any, Any, str] | None = None
+_whisperx_models: tuple[Any, Any, Any, str] | None = None
+_faster_whisper_model: Any = None
 _tts_model: Any = None
 _tts_model_name: str | None = None
 
 
-def _load_whisper_models() -> tuple[Any, Any, Any, str]:
-    global _whisper_models
+def _load_whisperx_models() -> tuple[Any, Any, Any, str]:
+    global _whisperx_models
     with _model_lock:
-        if _whisper_models is None:
+        if _whisperx_models is None:
+            import whisperx
+
             device = "cuda" if torch.cuda.is_available() else "cpu"
             compute_type = "float16" if device == "cuda" else "int8"
             logger.info("Reddit WhisperX: loading large-v3 on %s (%s)", device, compute_type)
@@ -47,14 +50,83 @@ def _load_whisper_models() -> tuple[Any, Any, Any, str]:
                 language_code="en",
                 device=device,
             )
-            _whisper_models = model, align_model, align_metadata, device
+            _whisperx_models = model, align_model, align_metadata, device
             logger.info(
                 "Reddit WhisperX: transcription and alignment models are ready (%.1f seconds)",
                 perf_counter() - started_at,
             )
         else:
             logger.info("Reddit WhisperX: reusing models already loaded in this process")
-        return _whisper_models
+        return _whisperx_models
+
+
+def _load_faster_whisper_model() -> Any:
+    global _faster_whisper_model
+    with _model_lock:
+        if _faster_whisper_model is None:
+            try:
+                from faster_whisper import WhisperModel
+            except ImportError as exc:
+                raise RuntimeError(
+                    "Faster-Whisper is required for the selected Reddit transcription model."
+                ) from exc
+
+            device = "cuda" if torch.cuda.is_available() else "cpu"
+            compute_type = "float16" if device == "cuda" else "int8"
+            logger.info("Reddit Faster-Whisper: loading small.en on %s (%s)", device, compute_type)
+            started_at = perf_counter()
+            _faster_whisper_model = WhisperModel(
+                "small.en",
+                device=device,
+                compute_type=compute_type,
+            )
+            logger.info(
+                "Reddit Faster-Whisper: small.en is ready (%.1f seconds)",
+                perf_counter() - started_at,
+            )
+        else:
+            logger.info("Reddit Faster-Whisper: reusing small.en already loaded in this process")
+        return _faster_whisper_model
+
+
+def _transcribe_word_segments(
+    audio_path: Path,
+    model_choice: str,
+    on_alignment: Callable[[], None] | None = None,
+) -> list[dict[str, Any]]:
+    if model_choice == "whisperx":
+        import whisperx
+
+        model, align_model, align_metadata, device = _load_whisperx_models()
+        audio = whisperx.load_audio(str(audio_path))
+        transcription = model.transcribe(audio, batch_size=16, language="en")
+        if on_alignment is not None:
+            on_alignment()
+        aligned = whisperx.align(
+            transcription["segments"],
+            align_model,
+            align_metadata,
+            audio,
+            device,
+            return_char_alignments=False,
+        )
+        words = aligned.get("word_segments", [])
+    else:
+        model = _load_faster_whisper_model()
+        segments, _ = model.transcribe(
+            str(audio_path),
+            language="en",
+            word_timestamps=True,
+        )
+        words = [
+            {"word": word.word, "start": word.start, "end": word.end}
+            for segment in segments
+            for word in (segment.words or [])
+        ]
+
+    if not words:
+        raise RuntimeError(f"{model_choice} did not return any word-level timestamps.")
+    return words
 
 
 def _load_tts_model(model_name: str) -> Any:
@@ -127,7 +199,7 @@ def _subtitle_groups(words: list[dict]) -> list[list[dict]]:
     if current:
         groups.append(current)
     if not groups:
-        raise RuntimeError("WhisperX did not return any word-level timestamps.")
+        raise RuntimeError("The transcription model did not return any word-level timestamps.")
     return groups
 
 
@@ -341,6 +413,9 @@ def process_item(item_id: str, subtitle_config: dict | None = None) -> dict:
         "model": tts_model_name,
         "sample_audio_revision": tts_settings["sample_audio_revision"],
     }
+    whisper_settings = get_whisper_settings()
+    saved_whisper_settings = metadata.get("whisper_settings", {"model": "whisperx"})
+    whisper_settings_changed = saved_whisper_settings != whisper_settings
     audio_tts_config_changed = metadata.get("audio_tts_settings") != tts_signature
     rendered_tts_config_changed = metadata.get("rendered_tts_settings") != tts_signature
     output_path = item_dir / f"{item_id}.mp4"
@@ -350,6 +425,7 @@ def process_item(item_id: str, subtitle_config: dict | None = None) -> dict:
         and output_path.is_file()
         and not subtitle_config_changed
         and not rendered_tts_config_changed
+        and not (subtitle_config["enabled"] and whisper_settings_changed)
     )
     if render_needed:
         if not BACKGROUND_VIDEO.is_file():
@@ -413,51 +489,38 @@ def process_item(item_id: str, subtitle_config: dict | None = None) -> dict:
         and subtitles_path.is_file()
         and not subtitle_config_changed
         and not audio_tts_config_changed
+        and not whisper_settings_changed
     )
     if subtitle_config["enabled"] and not subtitles_current:
         words = []
-        if words_path.is_file():
+        if words_path.is_file() and not whisper_settings_changed:
             try:
                 words = json.loads(words_path.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError):
                 logger.warning("Reddit item %s: saved word timings were unreadable; transcribing again", item_id)
         if not isinstance(words, list) or not words:
             update_job(item_id, job_status="loading_whisper", progress=38)
-            logger.info("Reddit item %s: loading WhisperX transcription and alignment models", item_id)
-            whisper_model, align_model, align_metadata, device = _load_whisper_models()
+            model_choice = whisper_settings["model"]
+            logger.info("Reddit item %s: loading %s transcription model", item_id, model_choice)
             update_job(item_id, job_status="transcribing", progress=45)
-            logger.info("Reddit item %s: transcribing generated speech with WhisperX", item_id)
             transcription_started_at = perf_counter()
-            audio = whisperx.load_audio(str(audio_path))
-            transcription = whisper_model.transcribe(audio, batch_size=16, language="en")
+            words = _transcribe_word_segments(
+                audio_path,
+                model_choice,
+                on_alignment=lambda: update_job(item_id, job_status="aligning", progress=60),
+            )
             logger.info(
-                "Reddit item %s: WhisperX transcription found %d segments in %.1f seconds",
+                "Reddit item %s: %s returned %d word timestamps in %.1f seconds",
                 item_id,
-                len(transcription["segments"]),
+                model_choice,
+                len(words),
                 perf_counter() - transcription_started_at,
             )
-            update_job(item_id, job_status="aligning", progress=60)
-            logger.info("Reddit item %s: aligning word-level timestamps", item_id)
-            alignment_started_at = perf_counter()
-            aligned = whisperx.align(
-                transcription["segments"],
-                align_model,
-                align_metadata,
-                audio,
-                device,
-                return_char_alignments=False,
-            )
-            logger.info(
-                "Reddit item %s: WhisperX alignment completed in %.1f seconds",
-                item_id,
-                perf_counter() - alignment_started_at,
-            )
-            words = aligned.get("word_segments", [])
-            if not words:
-                raise RuntimeError("WhisperX did not return any word-level timestamps.")
             words_path.write_text(json.dumps(words, ensure_ascii=False), encoding="utf-8")
+            update_job(item_id, progress=65)
         _write_ass_subtitles(words, subtitles_path, subtitle_config)
         pipeline_state["subtitles_generated"] = True
+        metadata["whisper_settings"] = whisper_settings
         update_job(item_id, progress=70)
         logger.info("Reddit item %s: %s subtitles generated", item_id, subtitle_config["style"])
     elif not subtitle_config["enabled"]:

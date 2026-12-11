@@ -380,8 +380,13 @@ export interface RedditTTSSettings {
   sample_audio_revision: string | null;
 }
 
+export interface RedditWhisperSettings {
+  model: 'whisperx' | 'faster-whisper';
+}
+
 export interface RedditSettingsResponse {
   tts: RedditTTSSettings;
+  whisper: RedditWhisperSettings;
   sample_audio_configured: boolean;
   sample_audio_required: boolean;
 }
@@ -574,6 +579,13 @@ export const refreshRedditTTSModels = async (): Promise<RedditTTSModelsResponse>
 
 export const updateRedditTTSModel = async (model: string): Promise<RedditSettingsResponse> => {
   const response = await client.put('/api/reddit/settings/tts-model', { model });
+  return response.data;
+};
+
+export const updateRedditWhisperModel = async (
+  model: RedditWhisperSettings['model'],
+): Promise<RedditSettingsResponse> => {
+  const response = await client.put('/api/reddit/settings/whisper-model', { model });
   return response.data;
 };
 

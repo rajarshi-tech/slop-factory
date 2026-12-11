@@ -4,9 +4,10 @@ import {
   getRedditTTSModels,
   refreshRedditTTSModels,
   updateRedditTTSModel,
+  updateRedditWhisperModel,
   uploadRedditVoiceSample,
 } from '../services/api';
-import type { RedditSettingsResponse } from '../services/api';
+import type { RedditSettingsResponse, RedditWhisperSettings } from '../services/api';
 import { YoutubeChannelsSection } from './YoutubeChannelsSection';
 
 function errorMessage(error: unknown): string {
@@ -35,12 +36,16 @@ export function RedditSettingsSection() {
   const [settings, setSettings] = useState<RedditSettingsResponse | null>(null);
   const [models, setModels] = useState<string[]>([]);
   const [selectedModel, setSelectedModel] = useState('');
+  const [selectedWhisperModel, setSelectedWhisperModel] = useState<RedditWhisperSettings['model']>('whisperx');
+  const [whisperError, setWhisperError] = useState('');
+  const [whisperNotice, setWhisperNotice] = useState('');
   const [catalogError, setCatalogError] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savingWhisper, setSavingWhisper] = useState(false);
   const [uploading, setUploading] = useState(false);
 
   const loadSettings = async () => {
@@ -53,6 +58,7 @@ export function RedditSettingsSection() {
       ]);
       setSettings(settingsResponse);
       setSelectedModel(settingsResponse.tts.model);
+      setSelectedWhisperModel(settingsResponse.whisper.model);
       setModels(modelResponse.models);
       setCatalogError(modelResponse.error ?? '');
     } catch (requestError) {
@@ -99,6 +105,21 @@ export function RedditSettingsSection() {
     }
   };
 
+  const handleSaveWhisperModel = async () => {
+    setSavingWhisper(true);
+    setWhisperError('');
+    setWhisperNotice('');
+    try {
+      const response = await updateRedditWhisperModel(selectedWhisperModel);
+      setSettings((current) => current ? { ...current, ...response } : response);
+      setWhisperNotice('Reddit transcription model saved. New subtitle renders will use this model.');
+    } catch (requestError) {
+      setWhisperError(errorMessage(requestError));
+    } finally {
+      setSavingWhisper(false);
+    }
+  };
+
   const handleSampleAudio = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -128,6 +149,39 @@ export function RedditSettingsSection() {
 
   return (
     <div className="space-y-6">
+      <section className="rounded-3xl border border-slate-800 bg-slate-900/80 p-6 shadow-2xl backdrop-blur-xl sm:p-8">
+        <div>
+          <h2 className="text-xl font-bold tracking-tight text-white">Reddit transcription model</h2>
+          <p className="mt-1 text-xs leading-5 text-slate-400">
+            Faster-Whisper small.en is the lighter option and runs with int8 on CPU or float16 on GPU. WhisperX large-v3 remains available for higher-accuracy transcription.
+          </p>
+        </div>
+        {whisperError && <p role="alert" className="mt-4 rounded-xl border border-rose-800/70 bg-rose-950/50 p-3 text-xs text-rose-300">{whisperError}</p>}
+        {whisperNotice && <p role="status" className="mt-4 rounded-xl border border-emerald-800/70 bg-emerald-950/40 p-3 text-xs text-emerald-300">{whisperNotice}</p>}
+        <div className="mt-5 grid gap-4 md:grid-cols-[1fr_auto] md:items-end">
+          <label className="flex flex-col gap-2 text-xs font-semibold text-slate-400">
+            Speech-to-text model
+            <select
+              value={selectedWhisperModel}
+              onChange={(event) => setSelectedWhisperModel(event.target.value as RedditWhisperSettings['model'])}
+              disabled={loading}
+              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-3 text-sm text-slate-200 disabled:opacity-50"
+            >
+              <option value="whisperx">WhisperX large-v3 (existing)</option>
+              <option value="faster-whisper">Faster-Whisper small.en (lighter)</option>
+            </select>
+          </label>
+          <button
+            type="button"
+            onClick={() => void handleSaveWhisperModel()}
+            disabled={loading || savingWhisper || selectedWhisperModel === settings?.whisper.model}
+            className="rounded-xl bg-indigo-600 px-4 py-3 text-xs font-bold text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {savingWhisper ? 'Saving…' : 'Save transcription model'}
+          </button>
+        </div>
+      </section>
+
       <section className="rounded-3xl border border-slate-800 bg-slate-900/80 p-6 shadow-2xl backdrop-blur-xl sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>

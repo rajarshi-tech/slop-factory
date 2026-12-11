@@ -39,7 +39,7 @@ const PROCESSING_STATES = [
 const STATUS_LABELS: Record<string, string> = {
   loading_tts: 'Loading TTS model',
   generating_audio: 'Generating narration',
-  loading_whisper: 'Loading WhisperX',
+  loading_whisper: 'Loading speech model',
   transcribing: 'Transcribing narration',
   aligning: 'Aligning subtitles',
   generating_video: 'Rendering video',

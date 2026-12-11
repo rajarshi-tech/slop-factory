@@ -20,6 +20,12 @@ from app.pipeline.reddit.tts import (
     sample_audio_path,
     save_tts_settings,
 )
+from app.pipeline.reddit.whisper_settings import (
+    SUPPORTED_WHISPER_MODELS,
+    WhisperModelChoice,
+    get_whisper_settings,
+    save_whisper_settings,
+)
 from app.utils.storage import reddit_assets_dir, reddit_item_dir
 
 
@@ -64,6 +70,20 @@ class RedditTTSModelRequest(BaseModel):
     model: str = Field(min_length=1, max_length=500)
 
 
+class RedditWhisperModelRequest(BaseModel):
+    model: WhisperModelChoice
+
+
+def _reddit_settings_response() -> dict[str, object]:
+    settings = get_tts_settings()
+    return {
+        "tts": settings,
+        "whisper": get_whisper_settings(),
+        "sample_audio_configured": sample_audio_path(settings) is not None,
+        "sample_audio_required": model_uses_sample_audio(str(settings["model"])),
+    }
+
+
 def _validate_item_ids(item_ids: list[str]) -> list[str]:
     unique_ids = list(dict.fromkeys(item_ids))
     if any(not _ITEM_ID_PATTERN.fullmatch(item_id) for item_id in unique_ids):
@@ -78,12 +98,7 @@ def _metadata_path(item_id: str) -> Path:
 @router.get("/settings")
 def get_reddit_settings():
     try:
-        settings = get_tts_settings()
-        return {
-            "tts": settings,
-            "sample_audio_configured": sample_audio_path(settings) is not None,
-            "sample_audio_required": model_uses_sample_audio(str(settings["model"])),
-        }
+        return _reddit_settings_response()
     except RuntimeError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
@@ -120,11 +135,21 @@ def update_reddit_tts_model(request: RedditTTSModelRequest):
         save_tts_settings(settings)
     except RuntimeError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
-    return {
-        "tts": settings,
-        "sample_audio_configured": sample_audio_path(settings) is not None,
-        "sample_audio_required": model_uses_sample_audio(request.model),
-    }
+    try:
+        return _reddit_settings_response()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.put("/settings/whisper-model")
+def update_reddit_whisper_model(request: RedditWhisperModelRequest):
+    if request.model not in SUPPORTED_WHISPER_MODELS:
+        raise HTTPException(status_code=400, detail="Choose a supported Reddit transcription model.")
+    try:
+        save_whisper_settings(request.model)
+        return _reddit_settings_response()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
 @router.post("/settings/voice-sample")
@@ -304,6 +329,10 @@ async def upload_background_video(file: UploadFile = File(...)):
 def process_reddit_items(request: RedditProcessRequest):
     item_ids = _validate_item_ids(request.item_ids)
     subtitle_config = request.subtitle_config.model_dump()
+    try:
+        whisper_settings = get_whisper_settings()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
     results = {}
     for item_id in item_ids:
         job = database.get_job(item_id)
@@ -325,7 +354,15 @@ def process_reddit_items(request: RedditProcessRequest):
             if metadata_path.is_file():
                 with metadata_path.open("r", encoding="utf-8") as file:
                     metadata = json.load(file)
-                if metadata.get("subtitle_config") == subtitle_config and output_path.is_file():
+                saved_whisper_settings = metadata.get("whisper_settings", {"model": "whisperx"})
+                if (
+                    metadata.get("subtitle_config") == subtitle_config
+                    and (
+                        not subtitle_config["enabled"]
+                        or saved_whisper_settings == whisper_settings
+                    )
+                    and output_path.is_file()
+                ):
                     results[item_id] = {"status": "already_processed"}
                     continue
 
