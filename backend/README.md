@@ -74,6 +74,8 @@ The SQLite database is stored at `storage/youtube/database/job.db`. Per-video me
 
 Reddit jobs use a separate database at `storage/reddit/database/job.db`. Pasted scripts and generated audio, subtitles, metadata, and videos are stored under `storage/reddit/content/{item_id}`. Upload an MP4 gameplay/background video to `POST /api/reddit/background-video` before processing Reddit items. Processing uses Coqui TTS and the existing WhisperX `large-v3` model configuration.
 
+The Reddit page's **Settings** tab lists the available Coqui TTS models (loaded once when the backend starts) and lets you refresh the list or select a different voice. The catalog is available at `GET /api/reddit/tts/models`, refresh it with `POST /api/reddit/tts/models/refresh`, and save a choice with `PUT /api/reddit/settings/tts-model` and `{"model": "tts_models/en/jenny/jenny"}`. The selected model is persisted in `storage/reddit/config/tts.json`. XTTS, YourTTS, and other voice-cloning models require a sample audio upload at `POST /api/reddit/settings/voice-sample` (multipart field `file`, WAV/MP3/FLAC/OGG/M4A, up to 25 MB). Reddit settings also include YouTube channel connection and management.
+
 Reddit workflow:
 
 1. `POST /api/reddit` with `{"text": "Your script", "title": "Optional title"}` to queue text without processing it.

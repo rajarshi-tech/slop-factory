@@ -12,6 +12,14 @@ from pydantic import BaseModel, Field
 
 from app.pipeline.reddit import database
 from app.pipeline.reddit.pipeline import BACKGROUND_VIDEO, process_item
+from app.pipeline.reddit.tts import (
+    get_tts_settings,
+    load_available_models,
+    model_catalog_state,
+    model_uses_sample_audio,
+    sample_audio_path,
+    save_tts_settings,
+)
 from app.utils.storage import reddit_assets_dir, reddit_item_dir
 
 
@@ -19,6 +27,8 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 _ITEM_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
 _MAX_BACKGROUND_SIZE = 1024 * 1024 * 1024
+_MAX_VOICE_SAMPLE_SIZE = 25 * 1024 * 1024
+_VOICE_SAMPLE_EXTENSIONS = {".wav", ".mp3", ".flac", ".ogg", ".m4a"}
 
 
 class RedditIngestRequest(BaseModel):
@@ -50,6 +60,10 @@ class RedditProcessRequest(ItemIdsRequest):
     subtitle_config: RedditSubtitleConfig = Field(default_factory=RedditSubtitleConfig)
 
 
+class RedditTTSModelRequest(BaseModel):
+    model: str = Field(min_length=1, max_length=500)
+
+
 def _validate_item_ids(item_ids: list[str]) -> list[str]:
     unique_ids = list(dict.fromkeys(item_ids))
     if any(not _ITEM_ID_PATTERN.fullmatch(item_id) for item_id in unique_ids):
@@ -59,6 +73,120 @@ def _validate_item_ids(item_ids: list[str]) -> list[str]:
 
 def _metadata_path(item_id: str) -> Path:
     return reddit_item_dir(item_id) / "metadata.json"
+
+
+@router.get("/settings")
+def get_reddit_settings():
+    try:
+        settings = get_tts_settings()
+        return {
+            "tts": settings,
+            "sample_audio_configured": sample_audio_path(settings) is not None,
+            "sample_audio_required": model_uses_sample_audio(str(settings["model"])),
+        }
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.get("/tts/models")
+def get_reddit_tts_models():
+    try:
+        load_available_models()
+    except RuntimeError:
+        pass
+    return model_catalog_state()
+
+
+@router.post("/tts/models/refresh")
+def refresh_reddit_tts_models():
+    try:
+        models = load_available_models(refresh=True)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"models": models, "error": None}
+
+
+@router.put("/settings/tts-model")
+def update_reddit_tts_model(request: RedditTTSModelRequest):
+    try:
+        models = load_available_models()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if request.model not in models:
+        raise HTTPException(status_code=400, detail="Choose a Coqui TTS model from the available model list.")
+    try:
+        settings = get_tts_settings()
+        settings["model"] = request.model
+        save_tts_settings(settings)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    return {
+        "tts": settings,
+        "sample_audio_configured": sample_audio_path(settings) is not None,
+        "sample_audio_required": model_uses_sample_audio(request.model),
+    }
+
+
+@router.post("/settings/voice-sample")
+async def upload_reddit_voice_sample(file: UploadFile = File(...)):
+    extension = Path(file.filename or "").suffix.lower()
+    if extension not in _VOICE_SAMPLE_EXTENSIONS:
+        await file.close()
+        raise HTTPException(
+            status_code=400,
+            detail="Upload a WAV, MP3, FLAC, OGG, or M4A voice sample.",
+        )
+
+    assets_dir = reddit_assets_dir()
+    sample_name = f"voice_sample_{uuid.uuid4().hex}{extension}"
+    sample_path = assets_dir / sample_name
+    temporary_path = assets_dir / f"{sample_name}.tmp"
+    size = 0
+    saved = False
+    try:
+        with temporary_path.open("wb") as target:
+            while chunk := await file.read(1024 * 1024):
+                size += len(chunk)
+                if size > _MAX_VOICE_SAMPLE_SIZE:
+                    raise HTTPException(status_code=413, detail="Voice sample exceeds the 25 MB limit.")
+                target.write(chunk)
+        if size == 0:
+            raise HTTPException(status_code=400, detail="The voice sample is empty.")
+        temporary_path.replace(sample_path)
+
+        settings = get_tts_settings()
+        previous_sample = settings.get("sample_audio_filename")
+        settings["sample_audio_filename"] = sample_name
+        settings["sample_audio_revision"] = uuid.uuid4().hex
+        save_tts_settings(settings)
+        saved = True
+        if (
+            previous_sample
+            and Path(previous_sample).name == previous_sample
+            and previous_sample.startswith("voice_sample_")
+        ):
+            previous_path = assets_dir / previous_sample
+            if previous_path != sample_path:
+                try:
+                    previous_path.unlink(missing_ok=True)
+                except OSError:
+                    logger.warning("Could not remove the previous Reddit voice sample: %s", previous_path)
+    except HTTPException:
+        raise
+    except (OSError, RuntimeError) as exc:
+        logger.exception("Could not save Reddit voice sample")
+        raise HTTPException(status_code=500, detail=f"Failed to store voice sample: {exc}") from exc
+    finally:
+        temporary_path.unlink(missing_ok=True)
+        if not saved:
+            sample_path.unlink(missing_ok=True)
+        await file.close()
+
+    return {
+        "sample_audio_filename": sample_name,
+        "sample_audio_configured": True,
+        "size_bytes": size,
+    }
 
 
 @router.post("")

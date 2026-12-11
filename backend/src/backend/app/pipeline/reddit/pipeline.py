@@ -15,14 +15,17 @@ import torch
 import whisperx
 
 from app.pipeline.reddit.database import update_job
+from app.pipeline.reddit.tts import get_tts_settings, model_uses_sample_audio, sample_audio_path
 from app.utils.storage import reddit_assets_dir, reddit_item_dir
 
 
 logger = logging.getLogger(__name__)
 BACKGROUND_VIDEO = reddit_assets_dir() / "gameplay.mp4"
 _model_lock = threading.Lock()
+_tts_inference_lock = threading.Lock()
 _whisper_models: tuple[Any, Any, Any, str] | None = None
 _tts_model: Any = None
+_tts_model_name: str | None = None
 
 
 def _load_whisper_models() -> tuple[Any, Any, Any, str]:
@@ -54,11 +57,11 @@ def _load_whisper_models() -> tuple[Any, Any, Any, str]:
         return _whisper_models
 
 
-def _load_tts_model() -> Any:
-    global _tts_model
+def _load_tts_model(model_name: str) -> Any:
+    global _tts_model, _tts_model_name
     with _model_lock:
-        if _tts_model is None:
-            logger.info("Reddit TTS: loading Coqui API and Jenny voice")
+        if _tts_model is None or _tts_model_name != model_name:
+            logger.info("Reddit TTS: loading Coqui model %s", model_name)
             try:
                 from TTS.api import TTS
             except ImportError as exc:
@@ -67,11 +70,16 @@ def _load_tts_model() -> Any:
                 ) from exc
             device = "cuda" if torch.cuda.is_available() else "cpu"
             started_at = perf_counter()
-            logger.info("Reddit TTS: initializing Jenny voice on %s", device)
-            _tts_model = TTS("tts_models/en/jenny/jenny").to(device)
-            logger.info("Reddit TTS: Jenny voice is ready (%.1f seconds)", perf_counter() - started_at)
+            _tts_model = TTS(model_name).to(device)
+            _tts_model_name = model_name
+            logger.info(
+                "Reddit TTS: %s is ready on %s (%.1f seconds)",
+                model_name,
+                device,
+                perf_counter() - started_at,
+            )
         else:
-            logger.info("Reddit TTS: reusing Jenny voice already loaded in this process")
+            logger.info("Reddit TTS: reusing %s already loaded in this process", model_name)
         return _tts_model
 
 
@@ -322,12 +330,26 @@ def process_item(item_id: str, subtitle_config: dict | None = None) -> dict:
     if not isinstance(metadata.get("pipeline"), dict):
         raise ValueError(f"Pipeline metadata for Reddit item {item_id} is invalid.")
     pipeline_state = metadata["pipeline"]
+    tts_settings = get_tts_settings()
+    tts_model_name = str(tts_settings["model"])
+    sample_path = sample_audio_path(tts_settings)
+    if model_uses_sample_audio(tts_model_name) and sample_path is None:
+        raise ValueError(
+            f"Upload a voice sample in Reddit settings before using the {tts_model_name} model."
+        )
+    tts_signature = {
+        "model": tts_model_name,
+        "sample_audio_revision": tts_settings["sample_audio_revision"],
+    }
+    audio_tts_config_changed = metadata.get("audio_tts_settings") != tts_signature
+    rendered_tts_config_changed = metadata.get("rendered_tts_settings") != tts_signature
     output_path = item_dir / f"{item_id}.mp4"
     subtitle_config_changed = metadata.get("subtitle_config") != subtitle_config
     render_needed = not (
         pipeline_state.get("video_generated")
         and output_path.is_file()
         and not subtitle_config_changed
+        and not rendered_tts_config_changed
     )
     if render_needed:
         if not BACKGROUND_VIDEO.is_file():
@@ -340,10 +362,13 @@ def process_item(item_id: str, subtitle_config: dict | None = None) -> dict:
         raise ValueError(f"Reddit item {item_id} has no script text.")
 
     audio_path = item_dir / "speech.wav"
-    if not (pipeline_state.get("audio_generated") and audio_path.is_file()):
+    if not (
+        pipeline_state.get("audio_generated")
+        and audio_path.is_file()
+        and not audio_tts_config_changed
+    ):
         update_job(item_id, job_status="loading_tts", progress=5, error_message=None)
         logger.info("Reddit item %s: loading text-to-speech model", item_id)
-        tts_model = _load_tts_model()
         normalized_text = re.sub(r"\s+", " ", text)
         replacements = {"’": "'", "‘": "'", "“": '"', "”": '"', "…": "...", "—": "-", "–": "-"}
         for old, new in replacements.items():
@@ -351,8 +376,27 @@ def process_item(item_id: str, subtitle_config: dict | None = None) -> dict:
         update_job(item_id, job_status="generating_audio", progress=15)
         logger.info("Reddit item %s: generating speech audio", item_id)
         tts_started_at = perf_counter()
-        tts_model.tts_to_file(text=normalized_text, file_path=str(audio_path))
+        with _tts_inference_lock:
+            tts_model = _load_tts_model(tts_model_name)
+            tts_options = {}
+            if model_uses_sample_audio(tts_model_name):
+                languages = getattr(tts_model, "languages", None) or []
+                tts_options["speaker_wav"] = str(sample_path)
+                tts_options["language"] = "en" if "en" in languages else languages[0] if languages else "en"
+            else:
+                speakers = getattr(tts_model, "speakers", None) or []
+                languages = getattr(tts_model, "languages", None) or []
+                if speakers:
+                    tts_options["speaker"] = speakers[0]
+                if languages:
+                    tts_options["language"] = "en" if "en" in languages else languages[0]
+            tts_model.tts_to_file(
+                text=normalized_text,
+                file_path=str(audio_path),
+                **tts_options,
+            )
         pipeline_state["audio_generated"] = True
+        metadata["audio_tts_settings"] = tts_signature
         _write_metadata(item_dir, metadata)
         update_job(item_id, progress=35)
         logger.info(
@@ -368,6 +412,7 @@ def process_item(item_id: str, subtitle_config: dict | None = None) -> dict:
         and pipeline_state.get("subtitles_generated")
         and subtitles_path.is_file()
         and not subtitle_config_changed
+        and not audio_tts_config_changed
     )
     if subtitle_config["enabled"] and not subtitles_current:
         words = []
@@ -423,6 +468,7 @@ def process_item(item_id: str, subtitle_config: dict | None = None) -> dict:
         logger.info("Reddit item %s: starting FFmpeg video render", item_id)
         output_path = _run_ffmpeg(item_dir, item_id, subtitle_config["enabled"])
         pipeline_state["video_generated"] = True
+    metadata["rendered_tts_settings"] = tts_signature
     metadata["subtitle_config"] = subtitle_config
     metadata["processing_state"] = "processed"
     metadata["output_video"] = f"/storage/reddit/content/{item_id}/{output_path.name}"

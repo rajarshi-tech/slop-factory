@@ -219,6 +219,13 @@ def reddit_assets_dir():
     return path
 
 
+def reddit_config_dir():
+    """Storage directory for Reddit pipeline configuration."""
+    path = STORAGE / "reddit" / "config"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def reddit_database_dir():
     """Storage directory for the Reddit pipeline database."""
     path = STORAGE / "reddit" / "database"

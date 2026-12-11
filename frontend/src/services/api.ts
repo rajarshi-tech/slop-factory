@@ -374,6 +374,23 @@ export interface RedditBackgroundStatus {
   size_bytes?: number;
 }
 
+export interface RedditTTSSettings {
+  model: string;
+  sample_audio_filename: string | null;
+  sample_audio_revision: string | null;
+}
+
+export interface RedditSettingsResponse {
+  tts: RedditTTSSettings;
+  sample_audio_configured: boolean;
+  sample_audio_required: boolean;
+}
+
+export interface RedditTTSModelsResponse {
+  models: string[];
+  error: string | null;
+}
+
 /**
  * API Methods
  */
@@ -535,6 +552,37 @@ export const uploadRedditBackgroundVideo = async (file: File): Promise<RedditBac
   const formData = new FormData();
   formData.append('file', file);
   const response = await client.post('/api/reddit/background-video', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return response.data;
+};
+
+export const getRedditSettings = async (): Promise<RedditSettingsResponse> => {
+  const response = await client.get('/api/reddit/settings');
+  return response.data;
+};
+
+export const getRedditTTSModels = async (): Promise<RedditTTSModelsResponse> => {
+  const response = await client.get('/api/reddit/tts/models');
+  return response.data;
+};
+
+export const refreshRedditTTSModels = async (): Promise<RedditTTSModelsResponse> => {
+  const response = await client.post('/api/reddit/tts/models/refresh');
+  return response.data;
+};
+
+export const updateRedditTTSModel = async (model: string): Promise<RedditSettingsResponse> => {
+  const response = await client.put('/api/reddit/settings/tts-model', { model });
+  return response.data;
+};
+
+export const uploadRedditVoiceSample = async (
+  file: File,
+): Promise<{ sample_audio_filename: string; sample_audio_configured: boolean; size_bytes: number }> => {
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await client.post('/api/reddit/settings/voice-sample', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
   });
   return response.data;

@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -5,9 +7,11 @@ from fastapi.staticfiles import StaticFiles
 from app.api import config, jobs, process, reddit, search, trend, uploads, youtube_auth
 from app.init_db import create_tables
 from app.pipeline.reddit.database import create_tables as create_reddit_tables
+from app.pipeline.reddit.tts import load_available_models
 from app.utils.storage import STORAGE
 
 
+logger = logging.getLogger(__name__)
 app = FastAPI(
     title="Slop Factory API",
     version="0.1.0",
@@ -19,6 +23,10 @@ def initialize_database():
     """Apply additive SQLite schema changes before accepting requests."""
     create_tables()
     create_reddit_tables()
+    try:
+        load_available_models()
+    except RuntimeError:
+        logger.exception("Reddit Coqui TTS model catalog failed to load during startup")
 
 
 # ---------------------------------------------------------

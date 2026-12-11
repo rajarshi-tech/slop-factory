@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { RedditSettingsSection } from './RedditSettingsSection';
 import {
   API_BASE_URL,
   WS_BASE_URL,
@@ -26,7 +27,7 @@ import type {
   UploadScheduleRequest,
 } from '../services/api';
 
-type RedditView = 'stories' | 'queue' | 'processed' | 'archived';
+type RedditView = 'stories' | 'queue' | 'processed' | 'archived' | 'settings';
 const PROCESSING_STATES = [
   'loading_tts',
   'generating_audio',
@@ -745,6 +746,7 @@ export function RedditSection() {
           { id: 'queue', label: 'Job queue', count: queuedJobs.length, color: 'bg-[#b58aff] text-[#21172e]' },
           { id: 'processed', label: 'Processed', count: processedJobs.length, color: 'bg-[#62d8bd] text-[#102820]' },
           { id: 'archived', label: 'Archive', count: archivedJobs.length, color: 'bg-[#f7ce67] text-[#2b2410]' },
+          { id: 'settings', label: 'Settings', count: null, color: 'bg-[#ffb18e] text-[#2a1614]' },
         ] as const).map((view) => (
           <button
             key={view.id}
@@ -867,7 +869,9 @@ export function RedditSection() {
       </div>
       )}
 
-      {redditView !== 'stories' && (
+      {redditView === 'settings' && <RedditSettingsSection />}
+
+      {(redditView === 'queue' || redditView === 'processed' || redditView === 'archived') && (
         <section className="min-w-0 rounded-3xl border border-white/[0.08] bg-gradient-to-br from-[#1d1e29] to-[#191a24] p-5 shadow-xl shadow-black/10 sm:p-6">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
             <div>
